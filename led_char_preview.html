@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>LED 生日快樂動畫</title>
+<style>
+body {
+    background:#fff;
+    color:#eee;
+    font-family:system-ui, "Segoe UI", Roboto, "Noto Sans", "Microsoft JhengHei", sans-serif;
+    padding:12px;
+    text-align:center;
+}
+h1 {
+    margin:0 0 10px 0;
+    color:#ffdd55;
+}
+canvas {
+    background:#fff;
+    image-rendering:pixelated;
+    display:block;
+    margin:0 auto;
+    border:2px solid #ccc;
+}
+</style>
+</head>
+<body>
+<h1>LED 生日快樂動畫</h1>
+<canvas id="ledCanvas" width="520" height="520"></canvas>
+
+<script>
+const canvas = document.getElementById('ledCanvas');
+const ctx = canvas.getContext('2d');
+
+const LED_COLOR = '#ffaa00';
+const LED_CANDLE = '#ff5555';
+const LED_FLAME = '#ffff55';
+const BG_COLOR = '#fff';
+const RES = 128;
+const SCALE = canvas.width / RES;
+
+const words = ['祝','你','生','日','快','樂'];
+const wordDuration = 1500;
+const fadeDuration = 600; // 每個字淡入時間(ms)
+
+function drawCharMatrix(char){
+    const off = document.createElement('canvas');
+    off.width = RES;
+    off.height = RES;
+    const offCtx = off.getContext('2d');
+    offCtx.fillStyle = BG_COLOR;
+    offCtx.fillRect(0,0,RES,RES);
+
+    const fontSize = Math.floor(RES*0.65);
+    offCtx.fillStyle = LED_COLOR;
+    offCtx.textBaseline = 'middle';
+    offCtx.textAlign = 'center';
+    offCtx.font = `${fontSize}px "Microsoft JhengHei", "Noto Sans CJK TC", serif`;
+    offCtx.fillText(char, RES/2, RES/2);
+
+    const img = offCtx.getImageData(0,0,RES,RES);
+    const data = img.data;
+    const mat = [];
+    for(let y=0;y<RES;y++){
+        const row = [];
+        for(let x=0;x<RES;x++){
+            const idx = (y*RES + x)*4;
+            const lum = 0.299*data[idx]+0.587*data[idx+1]+0.114*data[idx+2];
+            row.push(lum < 200 ? 1 : 0);
+        }
+        mat.push(row);
+    }
+    return mat;
+}
+
+function drawMatrix(matrix, brightness=1, clear=true, color=LED_COLOR){
+    if(clear){
+        ctx.fillStyle = BG_COLOR;
+        ctx.fillRect(0,0,canvas.width,canvas.height);
+    }
+    ctx.fillStyle = color;
+    ctx.globalAlpha = brightness;
+    for(let y=0;y<matrix.length;y++){
+        for(let x=0;x<matrix[0].length;x++){
+            if(matrix[y][x]){
+                ctx.fillRect(x*SCALE,y*SCALE,SCALE,SCALE);
+            }
+        }
+    }
+    ctx.globalAlpha = 1;
+}
+
+function fadeInMatrix(matrix, callback, clear=true, color=LED_COLOR){
+    const start = performance.now();
+    function step(now){
+        let t = now - start;
+        let alpha = Math.min(t/fadeDuration, 1);
+        drawMatrix(matrix, alpha, clear, color);
+        if(alpha < 1){
+            requestAnimationFrame(step);
+        } else {
+            if(callback) callback();
+        }
+    }
+    requestAnimationFrame(step);
+}
+
+// 更逼真的蛋糕矩陣
+function getCakeMatrix(){
+    const mat = [];
+    for(let y=0;y<RES;y++){
+        const row = [];
+        for(let x=0;x<RES;x++){
+            let pixel = 0;
+            // 下層蛋糕
+            if(y>RES*0.65 && y<RES*0.85 && x>RES*0.2 && x<RES*0.8) pixel = 1;
+            // 中層蛋糕
+            else if(y>RES*0.55 && y<=RES*0.65 && x>RES*0.3 && x<RES*0.7) pixel = 1;
+            // 上層蛋糕
+            else if(y>RES*0.45 && y<=RES*0.55 && x>RES*0.4 && x<RES*0.6) pixel = 1;
+            // 蠟燭
+            else if(y>RES*0.35 && y<=RES*0.45 && x>RES*0.49 && x<RES*0.51) pixel = 2; // 蠟燭
+            // 火焰
+            else if(y>RES*0.32 && y<=RES*0.35 && x>RES*0.48 && x<RES*0.52) pixel = 3; // 火焰
+            row.push(pixel);
+        }
+        mat.push(row);
+    }
+    return mat;
+}
+
+// 畫蛋糕（多色）
+function drawCakeMatrix(matrix, brightness=1){
+    ctx.fillStyle = BG_COLOR;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.globalAlpha = brightness;
+    for(let y=0;y<matrix.length;y++){
+        for(let x=0;x<matrix[0].length;x++){
+            const val = matrix[y][x];
+            if(val===1) ctx.fillStyle = LED_COLOR;
+            else if(val===2) ctx.fillStyle = LED_CANDLE;
+            else if(val===3) ctx.fillStyle = LED_FLAME;
+            else continue;
+            ctx.fillRect(x*SCALE,y*SCALE,SCALE,SCALE);
+        }
+    }
+    ctx.globalAlpha = 1;
+}
+
+function fadeInCake(matrix, callback){
+    const start = performance.now();
+    function step(now){
+        let t = now - start;
+        let alpha = Math.min(t/fadeDuration,1);
+        drawCakeMatrix(matrix, alpha);
+        if(alpha<1) requestAnimationFrame(step);
+        else if(callback) callback();
+    }
+    requestAnimationFrame(step);
+}
+
+let currentWord = 0;
+function playWords(){
+    if(currentWord >= words.length){
+        setTimeout(()=>{
+            fadeInCake(getCakeMatrix());
+        },1500);
+        return;
+    }
+    const mat = drawCharMatrix(words[currentWord]);
+    fadeInMatrix(mat, ()=>{ setTimeout(playWords, wordDuration); });
+    currentWord++;
+}
+
+playWords();
+</script>
+</body>
+</html>
